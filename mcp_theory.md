@@ -1,69 +1,99 @@
-# MCP at a Technical Level: Architecture, Protocol, Handshake, and Tool Execution
+# MCP at a Technical Level
 
-Let's explore MCP (Model Context Protocol) from an engineering
-perspective: from establishing a connection to executing tools,
-returning results, and handling errors.
+> **Architecture, protocol, handshake, and tool execution:** a practical walkthrough of the Model Context Protocol, from opening a connection to calling tools, returning results, and handling errors.
 
-The core idea is that **MCP is a standardized protocol for interaction
-between AI applications and external systems.** It defines not only the
-format for function calls but also connection lifecycle, capability
-discovery, context sharing, and message exchange.
+**MCP (Model Context Protocol) is a standard protocol that lets AI applications talk to external systems.**
+It covers more than the format of a function call. It also defines:
 
-We'll use the following architecture as an example:
+- the connection lifecycle
+- how each side discovers what the other can do
+- how context is shared
+- how messages are exchanged
 
--   **AI Application** --- Host.
--   **MCP Client** --- the protocol client inside the Host.
--   **MCP Server** --- the server exposing tools.
--   **PostgreSQL** --- an external system accessed by the MCP Server.
--   **LLM** --- the model that decides which tools to call.
+---
 
-## 1. MCP Architecture
+## Table of Contents
 
-The responsibilities are divided as follows:
+1. [Architecture](#1-architecture)
+2. [Message Format and Transport](#2-message-format-and-transport)
+3. [Lifecycle: Establishing a Connection](#3-lifecycle-establishing-a-connection)
+4. [Discovery: Which Tools Are Available?](#4-discovery-which-tools-are-available)
+5. [Tool Calling: Step by Step](#5-tool-calling-step-by-step)
+6. [Tools, Resources, and Prompts](#6-tools-resources-and-prompts)
+7. [Capabilities](#7-capabilities)
+8. [Progress and Cancellation](#8-progress-and-cancellation)
+9. [Authentication and Security](#9-authentication-and-security)
+10. [Writing an MCP Server in Python](#10-writing-an-mcp-server-in-python)
+11. [Writing an MCP Client in Python](#11-writing-an-mcp-client-in-python)
+12. [MCP in an AI Agent Architecture](#12-mcp-in-an-ai-agent-architecture)
+13. [MCP vs. REST API](#13-mcp-vs-rest-api)
+14. [What to Learn Next](#14-what-to-learn-next)
+15. [Hands-on Project](#15-hands-on-project)
 
-  Component           Responsibility
-  ------------------- ---------------------------------------------
-  Host                Manages the LLM, conversation, and clients
-  Client              Maintains communication with the MCP Server
-  Server              Exposes Tools, Resources, and Prompts
-  LLM                 Selects tools and interprets results
-  External API / DB   Performs actual operations on data
+---
 
-An important architectural feature: a single Host can contain multiple
-MCP Clients, each connecting to a different MCP Server.
+## Running Example
 
-For example:
+The whole document uses one example setup:
 
-``` text
+| Component | Role |
+|---|---|
+| **AI Application (Host)** | The app the user works with |
+| **MCP Client** | The protocol client that runs inside the Host |
+| **MCP Server** | The server that exposes tools |
+| **PostgreSQL** | The external system the MCP Server uses |
+| **LLM** | The model that decides which tools to call |
+
+---
+
+## 1. Architecture
+
+### Who does what
+
+| Component | Responsibility |
+|---|---|
+| **Host** | Manages the LLM, the conversation, and the clients |
+| **Client** | Maintains the connection to one MCP Server |
+| **Server** | Exposes Tools, Resources, and Prompts |
+| **LLM** | Picks tools and interprets their results |
+| **External API / DB** | Does the actual work on the data |
+
+### One Host, many Clients
+
+A single Host can run **several MCP Clients**, and each one connects to a **different MCP Server**:
+
+```text
                  AI HOST
                     |
           +---------+---------+
           |         |         |
        Client 1  Client 2  Client 3
           |         |         |
-        GitHub    PostgreSQL  Slack
-        Server     Server    Server
+        GitHub   PostgreSQL  Slack
+        Server    Server    Server
           |         |         |
-        GitHub      DB       Slack API
+        GitHub      DB      Slack API
 ```
 
-The MCP Client and MCP Server communicate through the protocol. However,
-the LLM does not need to know how the internal APIs of these systems
-work.
+> 💡 The Client and Server talk through the protocol, so the LLM never needs to know how GitHub's, Postgres's, or Slack's internal APIs work.
 
-## 2. Transport and Message Format
+---
 
-MCP is based on JSON-RPC 2.0.
+## 2. Message Format and Transport
 
-This means that messages follow a standardized structure.
+MCP is built on **JSON-RPC 2.0**, so every message follows a standard structure.
 
-There are three main types of messages:
+### The three message types
 
-### 1. Request
+| Type | Needs a reply? | Has `id`? |
+|---|---|---|
+| **Request** | ✅ Yes | ✅ Yes |
+| **Response** | (it *is* the reply) | ✅ Same `id` as the request |
+| **Notification** | ❌ No | ❌ No |
 
-A request that requires a response.
+**Request:**
 
-``` json
+```json
 {
   "jsonrpc": "2.0",
   "id": 1,
@@ -72,11 +102,9 @@ A request that requires a response.
 }
 ```
 
-### 2. Response
+**Response:**
 
-A response to a request.
-
-``` json
+```json
 {
   "jsonrpc": "2.0",
   "id": 1,
@@ -86,67 +114,68 @@ A response to a request.
 }
 ```
 
-### 3. Notification
+**Notification:**
 
-A notification that does not require a response.
-
-``` json
+```json
 {
   "jsonrpc": "2.0",
   "method": "notifications/initialized"
 }
 ```
 
-Pay attention to the `id` field. It allows requests and responses to be
-correlated, including when multiple requests are executed concurrently.
+### Why the `id` matters
 
-For example:
+The `id` links each response to its request. This matters when several requests are in flight at once, because **responses can come back in any order**:
 
-``` text
-Client -> Server: request id=1
-Client -> Server: request id=2
+```text
+Client -> Server: request  id=1
+Client -> Server: request  id=2
 
-Server -> Client: response id=2
+Server -> Client: response id=2   <- arrives first
 Server -> Client: response id=1
 ```
 
-Responses may arrive in a different order from the order in which
-requests were sent.
+### Transports
 
-### Transport options
+| Transport | How it works | Typical use |
+|---|---|---|
+| **stdio** | The Host starts the server as a local process; messages go through stdin/stdout | Local tools |
+| **Streamable HTTP** | A remote server accepts HTTP requests and can stream messages over SSE when needed | Remote / shared servers |
 
-MCP supports two primary standard transports:
+> ℹ️ Older protocol versions used a separate **HTTP+SSE** transport. **Streamable HTTP** has replaced it.
 
--   **stdio** --- a local process is launched by the Host, and messages
-    are exchanged through standard input/output streams.
--   **Streamable HTTP** --- a remote server accepts HTTP requests and
-    supports streaming message delivery through SSE when needed.
+---
 
-The older HTTP+SSE transport existed in previous protocol versions. The
-modern architecture uses Streamable HTTP.
+## 3. Lifecycle: Establishing a Connection
 
-## 3. Lifecycle: How a Connection Is Established
+MCP keeps evolving, so there are **two models** to know about.
 
-There is an important nuance here: MCP evolves, so it's necessary to
-distinguish the older model from the current specification.
+| | Legacy model | New model |
+|---|---|---|
+| **Protocol versions** | Before `2026-07-28` | `2026-07-28` and later |
+| **Handshake** | Required (`initialize`) | Removed |
+| **Protocol session** | Required | Not required |
+| **Version & capabilities** | Exchanged once, at startup | Sent with **every** request in `_meta` |
+| **Capability discovery** | In the `initialize` response | Optional `server/discover` call |
 
-### Legacy model: Initialize handshake
+### 3.1 Legacy model: the `initialize` handshake
 
-In protocol versions before `2026-07-28`, the client and server first
-negotiated connection parameters.
+```text
+Client                                Server
+  |  1. initialize (version, caps) ---> |
+  |  <--- 2. result (version, caps)     |
+  |  3. notifications/initialized ----> |
+  |                                     |
+  |       ... normal requests ...       |
+```
 
-The sequence:
+1. **Client sends `initialize`** with its protocol version, client info, and capabilities.
+2. **Server replies** with its own protocol version, server info, and capabilities.
+3. **Client sends `notifications/initialized`** to say setup is complete.
 
-1.  **Client sends `initialize`.** The client sends the protocol
-    version, client information, and capabilities.
-2.  **Server responds.** The server returns its protocol version,
-    information, and capabilities.
-3.  **Client sends `notifications/initialized`.** The client signals
-    that initialization is complete.
+**Step 1: request**
 
-Example request:
-
-``` json
+```json
 {
   "jsonrpc": "2.0",
   "id": 1,
@@ -154,9 +183,7 @@ Example request:
   "params": {
     "protocolVersion": "2025-11-25",
     "capabilities": {
-      "roots": {
-        "listChanged": true
-      }
+      "roots": { "listChanged": true }
     },
     "clientInfo": {
       "name": "my-ai-client",
@@ -166,18 +193,16 @@ Example request:
 }
 ```
 
-The server responds, for example:
+**Step 2: response**
 
-``` json
+```json
 {
   "jsonrpc": "2.0",
   "id": 1,
   "result": {
     "protocolVersion": "2025-11-25",
     "capabilities": {
-      "tools": {
-        "listChanged": true
-      }
+      "tools": { "listChanged": true }
     },
     "serverInfo": {
       "name": "postgres-mcp",
@@ -187,30 +212,23 @@ The server responds, for example:
 }
 ```
 
-After that, the client sends `notifications/initialized`.
+### 3.2 New model: stateless protocol
 
-### New model: Stateless protocol
+The `2026-07-28` specification changes the following:
 
-In the `2026-07-28` specification, significant changes were introduced:
+- ❌ The `initialize` handshake is **no longer required**.
+- ❌ Protocol sessions are **no longer required**.
+- ✅ Each request carries the protocol version and client capabilities in **`_meta`**.
+- ✅ **`server/discover`** is available for checking capabilities up front.
 
--   The mandatory `initialize` handshake was removed.
--   The requirement for protocol sessions was removed.
--   Each request carries protocol version and client capability
-    information in `_meta`.
--   `server/discover` is provided for preliminary capability discovery.
-
-For example:
-
-``` json
+```json
 {
   "jsonrpc": "2.0",
   "id": 1,
   "method": "tools/call",
   "params": {
     "name": "get_users",
-    "arguments": {
-      "limit": 10
-    },
+    "arguments": { "limit": 10 },
     "_meta": {
       "io.modelcontextprotocol/protocolVersion": "2026-07-28",
       "io.modelcontextprotocol/clientInfo": {
@@ -223,28 +241,19 @@ For example:
 }
 ```
 
-This makes it possible to deploy MCP servers behind a standard Load
-Balancer without requiring protocol session state to be stored.
+**Why it matters:** MCP servers can now sit behind an ordinary **load balancer** without storing session state.
 
-**Important:** this does not mean every application operation must be
-stateless. The server can still store data and issue operation IDs; the
-difference is that the state is no longer tied to an MCP protocol
-session.
+> ⚠️ **"Stateless protocol" does not mean a stateless application.** The server can still store data and hand out operation IDs. The difference is that this state is no longer tied to an MCP protocol session.
 
-## 4. Discovery: How the Client Learns Which Tools Are Available
+---
 
-After establishing compatibility, the client needs to understand what
-the server can do.
+## 4. Discovery: Which Tools Are Available?
 
-This is handled through:
+Once the two sides are compatible, the client asks what the server can do:
 
-``` text
-tools/list
-```
+**Request** (legacy model):
 
-Example request in the legacy model:
-
-``` json
+```json
 {
   "jsonrpc": "2.0",
   "id": 2,
@@ -252,9 +261,9 @@ Example request in the legacy model:
 }
 ```
 
-Server response:
+**Response:**
 
-``` json
+```json
 {
   "jsonrpc": "2.0",
   "id": 2,
@@ -280,12 +289,8 @@ Server response:
         "inputSchema": {
           "type": "object",
           "properties": {
-            "name": {
-              "type": "string"
-            },
-            "email": {
-              "type": "string"
-            }
+            "name":  { "type": "string" },
+            "email": { "type": "string" }
           },
           "required": ["name", "email"]
         }
@@ -295,100 +300,88 @@ Server response:
 }
 ```
 
-The server doesn't just provide function names. It provides a JSON
-Schema describing the accepted arguments.
+### What the client does with this
 
-The client can use this schema to build tool definitions that are
-subsequently passed to the LLM.
+Each tool comes with a **name**, a **description**, and a **JSON Schema** (`inputSchema`) for its arguments.
+The client turns this into tool definitions for the LLM, which sees something like:
 
-As a result, the model receives a description:
-
-``` text
-Tool: get_users
-
-Description:
-Get users from database
-
-Arguments:
-- limit: integer (required)
+```text
+Tool:        get_users
+Description: Get users from database
+Arguments:   limit: integer (required)
 ```
 
-The model doesn't need to know how the function is implemented. It only
-needs to understand its purpose and argument format.
+> 💡 The model never needs to know **how** a tool is implemented, only **what it does** and **which arguments it takes**.
 
-## 5. Tool Calling: How a Tool Is Executed
+---
 
-This is the central part of MCP.
+## 5. Tool Calling: Step by Step
 
-Suppose the user asks:
+This is the core of MCP. Suppose the user asks:
 
-> Show me the 10 most recent users.
+> *"Show me the 10 most recent users."*
 
-### Step 1. The LLM makes a decision
+### Overview
 
-The Host passes the list of available tools to the model.
+```text
+ User ──> Host ──> LLM ──(tool call)──> Host ──> MCP Client
+                                                    │
+                                              JSON-RPC request
+                                                    ▼
+                                                MCP Server ──> PostgreSQL
+                                                    │
+                                              JSON-RPC response
+                                                    ▼
+ User <── Host <── LLM <──(tool result)── Host <── MCP Client
+```
 
-The model generates a structured tool call:
+### Step 1: The LLM decides to call a tool
 
-``` json
+The Host gives the model the list of tools. The model produces a structured call:
+
+```json
 {
   "tool": "get_users",
-  "arguments": {
-    "limit": 10
-  }
+  "arguments": { "limit": 10 }
 }
 ```
 
-This is not yet an MCP request. It is an internal representation of a
-tool call within the AI Host.
+> ℹ️ This is **not an MCP message yet**. It is the Host's internal representation of a tool call.
 
-### Step 2. The MCP Client creates an RPC request
+### Step 2: The MCP Client builds a JSON-RPC request
 
-The client converts the tool call into JSON-RPC:
-
-``` json
+```json
 {
   "jsonrpc": "2.0",
   "id": 10,
   "method": "tools/call",
   "params": {
     "name": "get_users",
-    "arguments": {
-      "limit": 10
-    }
+    "arguments": { "limit": 10 }
   }
 }
 ```
 
-In the newer version, `_meta` is also added to the request with the
-necessary information.
+In the new model, the client also adds `_meta` (see [section 3.2](#32-new-model-stateless-protocol)).
 
-### Step 3. The MCP Server receives the request
+### Step 3: The MCP Server runs the tool
 
-Inside the server, something like this happens:
+A simplified view of what happens inside the server (an illustration, not SDK code):
 
-``` python
+```python
 async def handle_tool_call(name, arguments):
-
     if name == "get_users":
         limit = arguments["limit"]
-
         users = await database.fetch(
             "SELECT * FROM users ORDER BY created_at DESC LIMIT $1",
-            limit
+            limit,
         )
-
         return users
 ```
 
-This is a simplified illustration of the internal implementation, not
-mandatory MCP SDK code.
+### Step 4: The server returns the result
 
-### Step 4. The server returns the result
-
-A simplified response:
-
-``` json
+```json
 {
   "jsonrpc": "2.0",
   "id": 10,
@@ -404,145 +397,86 @@ A simplified response:
 }
 ```
 
-An important distinction:
+#### Two kinds of errors
 
--   **JSON-RPC error** --- an error in the RPC call itself, such as an
-    unknown method or malformed request.
--   **`isError: true` in a `tools/call` result** --- an
-    application-level error during tool execution.
+| Error kind | Where it appears | Example |
+|---|---|---|
+| **JSON-RPC error** | Top-level `error` field instead of `result` | Unknown method, malformed request |
+| **Tool error** | `result.isError: true` | The SQL query failed, the user was not found |
 
-### Step 5. The result is returned to the LLM
+### Step 5: The result goes back to the LLM
 
-The Host receives the response from the MCP Client and passes its
-contents to the model.
+The Host passes the result to the model, which writes the answer:
 
-The LLM interprets the data and generates a natural-language response:
+> *"I found 10 recent users. The newest one is Alex."*
 
-> I found 10 recent users. The newest user is Alex.
+> 💡 The **Host** connects MCP to the model's reasoning loop.
 
-The Host is responsible for connecting MCP to the model's reasoning
-cycle.
+---
 
-## 6. Tools, Resources, and Prompts --- Three Different Mechanisms
+## 6. Tools, Resources, and Prompts
 
-This is one of the most important parts of MCP architecture.
+MCP offers three different mechanisms. Telling them apart is key to understanding MCP.
 
-### Tools
+| Mechanism | In one phrase | Who usually triggers it | Main methods | Examples |
+|---|---|---|---|---|
+| **Tool** | "Do something" | The model (via the Host) | `tools/list`, `tools/call` | `send_email`, `execute_sql`, `create_ticket`, `search_documents` |
+| **Resource** | "Give me some data" | The Host / application | `resources/list`, `resources/read` | `file:///project/config.json`, `postgres://database/schema`, `docs://api/reference` |
+| **Prompt** | "Use this template" | The user | `prompts/list`, `prompts/get` | `analyze_logs`, `review_code`, `summarize_document` |
 
-A mechanism for executing actions.
+### Example: a PostgreSQL MCP server
 
-Examples:
+| Type | Capability |
+|---|---|
+| Tool | Run an SQL query |
+| Tool | Create a table |
+| Resource | Read the database schema |
+| Resource | Get table descriptions |
+| Prompt | Analyze the database structure |
 
--   `send_email`
--   `execute_sql`
--   `create_ticket`
--   `search_documents`
+> ℹ️ MCP does **not** require the Host to load every Resource into the model's context. The Host decides how to use them.
 
-Tools are typically invoked by the model through the AI Host.
+---
 
-### Resources
+## 7. Capabilities
 
-A mechanism for providing context and data.
+Each side declares which features it supports. A server might declare:
 
-Examples:
-
--   `file:///project/config.json`
--   `postgres://database/schema`
--   `docs://api/reference`
-
-Main methods:
-
--   `resources/list`
--   `resources/read`
-
-### Prompts
-
-Ready-made templates for interacting with the model.
-
-Examples:
-
--   `analyze_logs`
--   `review_code`
--   `summarize_document`
-
-Main methods:
-
--   `prompts/list`
--   `prompts/get`
-
-For example, an MCP server for PostgreSQL might expose:
-
-  Type       Capability
-  ---------- --------------------------------
-  Tool       Execute an SQL query
-  Tool       Create a table
-  Resource   Read the database schema
-  Resource   Get table descriptions
-  Prompt     Analyze the database structure
-
-The conceptual difference:
-
--   **Tool** --- "Do something."
--   **Resource** --- "Give me some data."
--   **Prompt** --- "Use this interaction template."
-
-MCP does not require the Host to automatically load all Resources into
-the model's context. The Host decides how to use them.
-
-## 7. Capabilities: Negotiating Supported Features
-
-MCP supports a capabilities mechanism through which each side declares
-its functionality.
-
-For example, a server might declare:
-
-``` json
+```json
 {
   "capabilities": {
-    "tools": {
-      "listChanged": true
-    },
-    "resources": {
-      "subscribe": true,
-      "listChanged": true
-    },
-    "prompts": {
-      "listChanged": true
-    },
-    "logging": {}
+    "tools":     { "listChanged": true },
+    "resources": { "subscribe": true, "listChanged": true },
+    "prompts":   { "listChanged": true },
+    "logging":   {}
   }
 }
 ```
 
-This means the server supports the corresponding capabilities.
+### Why capabilities matter
 
-What do capabilities provide?
+1. The **client** knows which mechanisms the server offers.
+2. The **server** knows which client features it can use.
+3. **Neither side** tries to use something the other doesn't support.
 
-1.  The Client understands which mechanisms are available.
-2.  The Server understands which client features are available to it.
-3.  Both sides avoid trying to use unsupported capabilities.
+**Example:** if the server supports `resources.subscribe`, the client can subscribe to a resource. When that resource changes, the server notifies the client, and the client can refresh its context.
 
-For example, if the server supports `resources.subscribe`, the client
-can subscribe to changes in specific resources.
+| Model | How capabilities are exchanged |
+|---|---|
+| Legacy | In the `initialize` request and response |
+| New (`2026-07-28`) | Client capabilities in `_meta` on each request; server capabilities via `server/discover` |
 
-When a resource changes, the server can notify the client so that it can
-refresh its context.
+---
 
-In the newer stateless model, client capability information is passed in
-`_meta`, while preliminary server capability discovery can be performed
-through `server/discover`.
+## 8. Progress and Cancellation
 
-## 8. Asynchronous Execution, Progress, and Cancellation
+Suppose a tool runs a heavy query that takes **30 seconds**. MCP gives the client two ways to deal with this.
 
-Imagine that a tool performs a complex query that takes 30 seconds.
+### Progress notifications
 
-The client doesn't necessarily have to wait without receiving feedback.
+The server can report progress while it works:
 
-MCP provides a mechanism called Progress Notifications.
-
-A simplified notification example:
-
-``` json
+```json
 {
   "jsonrpc": "2.0",
   "method": "notifications/progress",
@@ -554,13 +488,13 @@ A simplified notification example:
 }
 ```
 
-This means the operation is approximately halfway complete.
+This one means the work is about **50% done**.
 
-Another mechanism is Cancellation.
+### Cancellation
 
-For example, the user cancels a request. The client can send:
+If the user cancels, the client sends:
 
-``` json
+```json
 {
   "jsonrpc": "2.0",
   "method": "notifications/cancelled",
@@ -571,142 +505,101 @@ For example, the user cancels a request. The client can send:
 }
 ```
 
-The server should stop execution where possible.
+The server should stop the work where it can.
+With **Streamable HTTP**, closing the response stream can also signal cancellation.
 
-In Streamable HTTP, closing the response stream can also serve as a
-signal to cancel the corresponding request.
+> ⚠️ **Cancelling a request does not roll back changes.** If rows were already written to the database, undoing them is the application's job.
 
-**Important:** cancelling a request does not automatically mean rolling
-back changes that have already been made to the database. That is the
-responsibility of the application logic.
+---
 
 ## 9. Authentication and Security
 
-An MCP server often has access to critical systems:
+MCP servers often have access to critical systems: **databases, GitHub, CRMs, file systems, and corporate APIs.** Security is essential.
 
--   Databases.
--   GitHub.
--   CRM systems.
--   File systems.
--   Corporate APIs.
+### Authentication flow (remote servers)
 
-Therefore, security is essential.
+Remote MCP servers use **OAuth 2.0-based** authorization:
 
-### Authentication
-
-For remote MCP servers, OAuth-oriented authorization is used.
-
-A simplified architecture:
-
-``` text
+```text
 MCP Client
-    |
-    | Authorization request
-    v
+    │  authorization request
+    ▼
 Authorization Server
-    |
-    | OAuth 2.0 / Access Token
-    v
+    │  OAuth 2.0 access token
+    ▼
 MCP Server
-    |
-    | Token validation and permissions
-    v
+    │  validates token and permissions
+    ▼
 External API / Database
 ```
 
-It's important to understand that MCP itself is not an access-control
-management system.
+### What MCP does *not* do for you
 
-You need to implement the following separately:
+MCP is **not** an access-control system. You must build these yourself:
 
--   **Authentication** --- who is the user?
--   **Authorization** --- what is the user allowed to do?
--   **Scopes** --- which resources are accessible?
--   **Audit logging** --- which operations were performed?
--   **Secrets management** --- where are keys and tokens stored?
+| Concern | Question it answers |
+|---|---|
+| **Authentication** | Who is the user? |
+| **Authorization** | What is the user allowed to do? |
+| **Scopes** | Which resources can they reach? |
+| **Audit logging** | Which operations were performed? |
+| **Secrets management** | Where are keys and tokens stored? |
 
-### Main security threats
+### Main threats
 
-  -----------------------------------------------------------------------
-  Threat                              Potential impact
-  ----------------------------------- -----------------------------------
-  Prompt Injection                    External content tricks the model
-                                      into calling an unwanted tool
+| Threat | What can go wrong |
+|---|---|
+| **Prompt injection** | External content tricks the model into calling an unwanted tool |
+| **Excessive permissions** | The MCP server has far more access than it needs |
+| **Token leakage** | OAuth tokens get exposed |
+| **Tool poisoning** | Tool descriptions are malicious or misleading |
+| **DNS rebinding** | A malicious website reaches a server running on your machine |
 
-  Excessive Permissions               MCP Server has overly broad
-                                      permissions
+> 🔒 **For Streamable HTTP:** validate the `Origin` header, require proper authentication, and keep local servers unreachable from outside networks.
 
-  Token Leakage                       OAuth tokens are exposed
+---
 
-  Tool Poisoning                      Malicious or misleading tool
-                                      descriptions
+## 10. Writing an MCP Server in Python
 
-  DNS Rebinding                       A malicious website gains access to
-                                      a local server
-  -----------------------------------------------------------------------
+Let's build a small MCP server for a user service.
 
-For Streamable HTTP, validating the `Origin` header, implementing proper
-authentication, and protecting local servers from external network
-access are especially important.
+**Install the SDK:**
 
-## 10. What MCP Looks Like in a Real Python Project
-
-Let's move from theory to implementation.
-
-Imagine we want to create an MCP Server that provides access to a user
-service.
-
-Install the package:
-
-``` bash
+```bash
 pip install "mcp[cli]"
 ```
 
-Create a file called `server.py`:
+**`server.py`:**
 
-``` python
+```python
 from mcp.server.fastmcp import FastMCP
 
 mcp = FastMCP("User Service")
 
 
-# Tool
+# --- Tool ---------------------------------------------------------------
 @mcp.tool()
 async def get_user(user_id: int) -> dict:
     """Get user by ID"""
-
-    # A database query could go here
-    return {
-        "id": user_id,
-        "name": "Alex",
-        "email": "alex@example.com"
-    }
+    # A real database query would go here
+    return {"id": user_id, "name": "Alex", "email": "alex@example.com"}
 
 
-# Tool
+# --- Tool ---------------------------------------------------------------
 @mcp.tool()
-async def create_user(
-    name: str,
-    email: str
-) -> dict:
+async def create_user(name: str, email: str) -> dict:
     """Create a new user"""
-
-    return {
-        "id": 101,
-        "name": name,
-        "email": email
-    }
+    return {"id": 101, "name": name, "email": email}
 
 
-# Resource
+# --- Resource -----------------------------------------------------------
 @mcp.resource("users://schema")
 async def users_schema() -> str:
     """Returns users database schema"""
-
     return """
     CREATE TABLE users (
-        id SERIAL PRIMARY KEY,
-        name TEXT,
+        id    SERIAL PRIMARY KEY,
+        name  TEXT,
         email TEXT
     );
     """
@@ -716,27 +609,24 @@ if __name__ == "__main__":
     mcp.run(transport="stdio")
 ```
 
-What happens when it starts?
+### What happens at startup
 
-1.  An MCP Server instance is created.
-2.  Two Tools are registered.
-3.  One Resource is registered.
-4.  The SDK generates tool descriptions and input schemas.
-5.  The stdio transport starts.
-6.  An MCP Client can connect to the process and invoke the available
-    methods.
+1. An MCP server instance is created.
+2. Two **Tools** are registered.
+3. One **Resource** is registered.
+4. The SDK generates tool descriptions and input schemas from the type hints and docstrings.
+5. The **stdio** transport starts.
+6. An MCP client can now connect and call the available methods.
 
-The SDK handles much of the underlying work: JSON-RPC, method routing,
-message handling, and result serialization.
+> 💡 The SDK handles the low-level work for you: JSON-RPC, method routing, message handling, and result serialization.
 
-## 11. How to Write an MCP Client
+---
 
-So far, we've created a server. Now let's look at a client that connects
-to it.
+## 11. Writing an MCP Client in Python
 
-Example using the Python MCP SDK:
+Now a client that connects to the server above:
 
-``` python
+```python
 import asyncio
 
 from mcp import ClientSession, StdioServerParameters
@@ -744,198 +634,167 @@ from mcp.client.stdio import stdio_client
 
 
 async def main():
-
     server_params = StdioServerParameters(
         command="python",
-        args=["server.py"]
+        args=["server.py"],
     )
 
     async with stdio_client(server_params) as (read, write):
-
         async with ClientSession(read, write) as session:
 
-            # Initialize for the legacy lifecycle,
-            # if using a compatible SDK version
+            # Legacy lifecycle handshake (if your SDK version uses it)
             await session.initialize()
 
-            # Get the list of tools
+            # 1. Discover tools
             tools = await session.list_tools()
-
             for tool in tools.tools:
-                print(tool.name, tool.description)
+                print(tool.name, "-", tool.description)
 
-            # Call a tool
+            # 2. Call a tool
             result = await session.call_tool(
                 "get_user",
-                arguments={"user_id": 1}
+                arguments={"user_id": 1},
             )
-
             print(result)
 
 
 asyncio.run(main())
 ```
 
-Here's what happens:
+### What each piece does
 
--   `stdio_client` launches the local MCP Server and establishes the
-    transport.
--   `ClientSession` manages MCP communication.
--   `list_tools()` retrieves the available tool descriptions.
--   `call_tool()` invokes the requested tool.
+| Code | Purpose |
+|---|---|
+| `stdio_client(...)` | Starts the server process and opens the transport |
+| `ClientSession(...)` | Manages MCP communication |
+| `session.initialize()` | Runs the legacy handshake |
+| `session.list_tools()` | Fetches the tool descriptions |
+| `session.call_tool(...)` | Calls a tool |
 
-**Note:** this example demonstrates the traditional lifecycle using
-`initialize()`. The `2026-07-28` specification no longer uses the
-handshake. When developing, make sure the SDK and server versions are
-compatible.
+> ⚠️ This example uses the **legacy** lifecycle with `initialize()`. The `2026-07-28` spec drops the handshake, so **make sure your SDK and server versions are compatible.**
 
-## 12. How MCP Fits into an AI Agent Architecture
+---
 
-Now for the most interesting part: integrating MCP with an LLM.
+## 12. MCP in an AI Agent Architecture
 
-Suppose we're building an AI Agent that needs to work with GitHub,
-PostgreSQL, and Slack.
+Suppose we're building an agent that works with **GitHub, PostgreSQL, and Slack**:
 
-Architecture:
-
-``` text
+```text
                  USER
-                   |
-                   v
-              AI AGENT
-                   |
-                   v
+                   │
+                   ▼
+               AI AGENT
+                   │
+                   ▼
                   LLM
-                   |
-          Tool Selection Logic
-                   |
-                   v
-              MCP HOST
-                   |
-          +--------+--------+
-          |        |        |
-       MCP      MCP      MCP
-      Client   Client   Client
-          |        |        |
-       GitHub  Postgres   Slack
-       Server   Server   Server
-          |        |        |
-       GitHub     DB      Slack
-        API
+                   │
+          Tool selection logic
+                   │
+                   ▼
+               MCP HOST
+                   │
+          ┌────────┼────────┐
+          │        │        │
+         MCP      MCP      MCP
+        Client   Client   Client
+          │        │        │
+        GitHub  Postgres  Slack
+        Server   Server   Server
+          │        │        │
+        GitHub     DB     Slack
+         API               API
 ```
 
-For example, the user says:
+### Example workflow
 
-> Find the bug in the latest release, create a GitHub Issue, and notify
-> the team in Slack.
+> *"Find the bug in the latest release, create a GitHub issue, and notify the team in Slack."*
 
-The agent might execute the following workflow:
+| # | Action | Via |
+|---|---|---|
+| 1 | Get information about the release | GitHub tool |
+| 2 | Search for relevant logs | PostgreSQL tool |
+| 3 | Pass the findings to the model | Host → LLM |
+| 4 | Write the problem description | LLM |
+| 5 | Create the issue | GitHub tool |
+| 6 | Post a message to the team | Slack tool |
 
-1.  Call a GitHub Tool to retrieve information about the release.
-2.  Call a PostgreSQL Tool to search for relevant logs.
-3.  Pass the retrieved information to the LLM.
-4.  The LLM generates a problem description.
-5.  Call a GitHub Tool to create an Issue.
-6.  Call a Slack Tool to send a message.
+> 💡 **MCP handles integration.** Planning the steps, making decisions, and tracking workflow state are the job of the **agent framework or Host**.
 
-This is how MCP becomes infrastructure for AI Agents.
+---
 
-However, there's an important distinction: MCP provides integration,
-while planning the sequence of actions, making decisions, and managing
-workflow state are typically responsibilities of the Agent Framework or
-Host itself.
+## 13. MCP vs. REST API
 
-## 13. MCP vs. REST API: What Happens Under the Hood?
+Say you already have a REST API:
 
-Let's look at the architectural difference using a single example.
-
-Suppose you already have a REST API:
-
-``` http
+```http
 GET /api/users/123
 ```
 
-You can build an MCP Server on top of it:
+You can put an MCP server **on top of it**:
 
-``` text
+```text
 LLM
- |
- v
+ │
+ ▼
 MCP Client
- |
- v
+ │
+ ▼
 MCP Server
- |
- | HTTP GET /api/users/123
- v
+ │  HTTP GET /api/users/123
+ ▼
 REST API
- |
- v
+ │
+ ▼
 Database
 ```
 
-In other words, the MCP Server acts as an adapter between AI
-infrastructure and existing services.
+The MCP server acts as an **adapter** between the AI side and your existing services.
 
-  Layer          Responsibility
-  -------------- -------------------------------
-  LLM            Decides what needs to be done
-  Agent / Host   Orchestration
-  MCP            Standardized interaction
-  REST API       Business operations
-  Database       Data storage
+| Layer | Responsibility |
+|---|---|
+| **LLM** | Decides what needs to be done |
+| **Agent / Host** | Orchestration |
+| **MCP** | Standard interaction layer |
+| **REST API** | Business operations |
+| **Database** | Data storage |
 
-**Practical takeaway:** if you already have a large microservices
-architecture, you don't need to rewrite it for MCP. You can simply
-create MCP adapters for the services you want to expose to AI.
+> ✅ **Practical takeaway:** you don't have to rewrite a large microservice system for MCP. Add MCP adapters for the services you want AI to use.
+
+---
 
 ## 14. What to Learn Next
 
-I'd recommend following this learning path:
+A suggested learning path:
 
-1.  **JSON-RPC 2.0** --- understand Request, Response, Notification, ID,
-    and Error.
-2.  **MCP Lifecycle** --- Initialize, Capabilities, Discovery, and
-    protocol version differences.
-3.  **MCP Server Development** --- build Tools, Resources, and Prompts
-    using Python or TypeScript.
-4.  **MCP Client Development** --- connect servers, discover tools,
-    execute calls, and handle errors.
-5.  **Streamable HTTP** --- HTTP, SSE, authentication, scaling, and
-    network communication.
-6.  **AI Agent Integration** --- connect MCP to an LLM, implement tool
-    calling, orchestration, and multi-step workflows.
+| # | Topic | Focus |
+|---|---|---|
+| 1 | **JSON-RPC 2.0** | Request, Response, Notification, ID, Error |
+| 2 | **MCP lifecycle** | Initialize, capabilities, discovery, version differences |
+| 3 | **Server development** | Tools, Resources, and Prompts in Python or TypeScript |
+| 4 | **Client development** | Connecting, discovering tools, calling them, handling errors |
+| 5 | **Streamable HTTP** | HTTP, SSE, authentication, scaling, networking |
+| 6 | **AI agent integration** | Connecting MCP to an LLM, tool calling, orchestration, multi-step workflows |
 
-### Official technical resources
+### Official resources
 
--   [MCP Specification](https://modelcontextprotocol.io/specification/)
--   [Building an MCP
-    Server](https://modelcontextprotocol.io/docs/develop/build-server)
--   [Building an MCP
-    Client](https://modelcontextprotocol.io/docs/develop/build-client)
--   [Official Python
-    SDK](https://github.com/modelcontextprotocol/python-sdk)
--   [Official TypeScript
-    SDK](https://github.com/modelcontextprotocol/typescript-sdk)
+- 📘 [MCP Specification](https://modelcontextprotocol.io/specification/)
+- 🛠️ [Building an MCP Server](https://modelcontextprotocol.io/docs/develop/build-server)
+- 🔌 [Building an MCP Client](https://modelcontextprotocol.io/docs/develop/build-client)
+- 🐍 [Official Python SDK](https://github.com/modelcontextprotocol/python-sdk)
+- 🟦 [Official TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk)
 
-## 15. Recommended Hands-on Project
+---
 
-To truly understand MCP, it's better not to limit yourself to reading
-the specification.
+## 15. Hands-on Project
 
-Build a complete learning project:
+Reading the spec only gets you so far. To really understand MCP, build something:
 
-**AI Agent + MCP Server + PostgreSQL + Python.**
+### **AI Agent + MCP Server + PostgreSQL + Python**
 
-Implement:
+- [ ] An MCP server connected to PostgreSQL
+- [ ] Tools: `get_users`, `create_user`, `execute_query`
+- [ ] An MCP client that discovers and calls the tools
+- [ ] An LLM integration that picks the right tool by itself
+- [ ] JSON-RPC request/response logging, error handling, and authentication
 
-1.  An MCP Server connected to PostgreSQL.
-2.  Several tools: `get_users`, `create_user`, `execute_query`.
-3.  An MCP Client that discovers and invokes tools.
-4.  An LLM integration that independently selects the appropriate tool.
-5.  JSON-RPC request/response logging, error handling, and
-    authentication.
-
-The result will be a small but real MCP architecture where you can trace
-the entire journey from a user message to an SQL query executed against
-the database.
+**The result:** a small but real MCP system where you can follow a user's message all the way to the SQL query that runs against the database.
