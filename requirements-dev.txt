@@ -1,0 +1,8 @@
+# Development / local tooling. Includes runtime deps.
+#
+# Install:  pip install -r requirements-dev.txt
+
+-r requirements.txt
+
+# Interactive MCP client for chatting with the server via an LLM provider
+mcp-cli==0.11.1
