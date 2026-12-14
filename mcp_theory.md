@@ -680,29 +680,42 @@ asyncio.run(main())
 Suppose we're building an agent that works with **GitHub, PostgreSQL, and Slack**:
 
 ```text
-                 USER
-                   │
-                   ▼
-               AI AGENT
-                   │
-                   ▼
-                  LLM
-                   │
-          Tool selection logic
-                   │
-                   ▼
-               MCP HOST
-                   │
-          ┌────────┼────────┐
-          │        │        │
-         MCP      MCP      MCP
-        Client   Client   Client
-          │        │        │
-        GitHub  Postgres  Slack
-        Server   Server   Server
-          │        │        │
-        GitHub     DB     Slack
-         API               API
+┌─────────────────────────────────────────────┐
+│ USER                                        │
+│ "Create a GitHub issue and notify the team" │
+└──────────────────────┬──────────────────────┘
+                       │ 1. request
+                       ▼
+┌─────────────────────────────────────────────┐
+│ AI AGENT / MCP HOST (the application)       │
+│                                             │
+│    ┌───────────────────────────────────┐    │
+│    │ LLM                               │    │
+│    │ 2. Understands the request        │    │
+│    │ 3. Chooses which tool(s) to call  │    │
+│    └───────────────────────────────────┘    │
+│                                             │
+│ 4. Host routes the call to the right        │
+│    MCP client                               │
+│                                             │
+│  ┌───────────┐ ┌───────────┐ ┌───────────┐  │
+│  │MCP Client │ │MCP Client │ │MCP Client │  │
+│  │    #1     │ │    #2     │ │    #3     │  │
+│  └─────┬─────┘ └─────┬─────┘ └─────┬─────┘  │
+└────────┼─────────────┼─────────────┼────────┘
+         │ 5.          │             │
+         ▼             ▼             ▼
+   ┌────────────┐ ┌────────────┐ ┌────────────┐
+   │   GitHub   │ │  Postgres  │ │   Slack    │
+   │ MCP Server │ │ MCP Server │ │ MCP Server │
+   └─────┬──────┘ └─────┬──────┘ └─────┬──────┘
+         │ 6.           │              │
+         ▼              ▼              ▼
+   ┌────────────┐ ┌────────────┐ ┌────────────┐
+   │ GitHub API │ │  Database  │ │ Slack API  │
+   └────────────┘ └────────────┘ └────────────┘
+
+   ◄── 7. Results flow back up the same path ──►
 ```
 
 ### Example workflow
