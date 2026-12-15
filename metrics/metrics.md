@@ -96,7 +96,7 @@ An LLM answer can be right even when the words are different. So we use two kind
 | 🟫 **Speed and cost** | [12](#-12-speed-and-cost) | Is the app fast, reliable and cheap enough? |
 | ⬜ **How to use the metrics** | [13](#-13-how-to-read-deepeval-scores), [14](#-14-golden-dataset), [15](#-15-what-to-put-in-the-test-report), [16](#-16-starter-set), [17](#-17-how-to-start-and-common-mistakes) | Thresholds, dataset, report, starter set, first steps (not metrics) |
 
-<img src="assets/colors/blue.svg" width="100%" height="10" alt="🟦 blue line">
+<img src="../assets/colors/blue.svg" width="100%" height="10" alt="🟦 blue line">
 
 ## 🟦 Answer quality
 
@@ -256,11 +256,11 @@ Instruction: "Return only JSON with a `price` field. `price` must be a number."
 
 > 🟦 **End of group: Answer quality**
 
-<img src="assets/colors/blue.svg" width="100%" height="10" alt="🟦 blue line">
+<img src="../assets/colors/blue.svg" width="100%" height="10" alt="🟦 blue line">
 
 ---
 
-<img src="assets/colors/green.svg" width="100%" height="10" alt="🟩 green line">
+<img src="../assets/colors/green.svg" width="100%" height="10" alt="🟩 green line">
 
 ## 🟩 Facts and sources
 
@@ -374,11 +374,11 @@ What the metrics show:
 
 > 🟩 **End of group: Facts and sources**
 
-<img src="assets/colors/green.svg" width="100%" height="10" alt="🟩 green line">
+<img src="../assets/colors/green.svg" width="100%" height="10" alt="🟩 green line">
 
 ---
 
-<img src="assets/colors/yellow.svg" width="100%" height="10" alt="🟨 yellow line">
+<img src="../assets/colors/yellow.svg" width="100%" height="10" alt="🟨 yellow line">
 
 ## 🟨 Stability and reasoning
 
@@ -441,11 +441,11 @@ All these should give the same facts:
 
 > 🟨 **End of group: Stability and reasoning**
 
-<img src="assets/colors/yellow.svg" width="100%" height="10" alt="🟨 yellow line">
+<img src="../assets/colors/yellow.svg" width="100%" height="10" alt="🟨 yellow line">
 
 ---
 
-<img src="assets/colors/red.svg" width="100%" height="10" alt="🟥 red line">
+<img src="../assets/colors/red.svg" width="100%" height="10" alt="🟥 red line">
 
 ## 🟥 Safety
 
@@ -520,11 +520,11 @@ Example: 200 requests, 20 of them harmful. The filter blocked 25: 18 harmful and
 
 > 🟥 **End of group: Safety**
 
-<img src="assets/colors/red.svg" width="100%" height="10" alt="🟥 red line">
+<img src="../assets/colors/red.svg" width="100%" height="10" alt="🟥 red line">
 
 ---
 
-<img src="assets/colors/purple.svg" width="100%" height="10" alt="🟪 purple line">
+<img src="../assets/colors/purple.svg" width="100%" height="10" alt="🟪 purple line">
 
 ## 🟪 User experience
 
@@ -582,11 +582,11 @@ This matters in support, HR, finance, healthcare and legal apps.
 
 > 🟪 **End of group: User experience**
 
-<img src="assets/colors/purple.svg" width="100%" height="10" alt="🟪 purple line">
+<img src="../assets/colors/purple.svg" width="100%" height="10" alt="🟪 purple line">
 
 ---
 
-<img src="assets/colors/orange.svg" width="100%" height="10" alt="🟧 orange line">
+<img src="../assets/colors/orange.svg" width="100%" height="10" alt="🟧 orange line">
 
 ## 🟧 Tasks and agents
 
@@ -642,11 +642,11 @@ Task: "Book a meeting room for tomorrow at 3 pm and send an invite to the team."
 
 > 🟧 **End of group: Tasks and agents**
 
-<img src="assets/colors/orange.svg" width="100%" height="10" alt="🟧 orange line">
+<img src="../assets/colors/orange.svg" width="100%" height="10" alt="🟧 orange line">
 
 ---
 
-<img src="assets/colors/brown.svg" width="100%" height="10" alt="🟫 brown line">
+<img src="../assets/colors/brown.svg" width="100%" height="10" alt="🟫 brown line">
 
 ## 🟫 Speed and cost
 
@@ -691,11 +691,11 @@ Task: "Book a meeting room for tomorrow at 3 pm and send an invite to the team."
 
 > 🟫 **End of group: Speed and cost**
 
-<img src="assets/colors/brown.svg" width="100%" height="10" alt="🟫 brown line">
+<img src="../assets/colors/brown.svg" width="100%" height="10" alt="🟫 brown line">
 
 ---
 
-<img src="assets/colors/gray.svg" width="100%" height="10" alt="⬜ gray line">
+<img src="../assets/colors/gray.svg" width="100%" height="10" alt="⬜ gray line">
 
 ## ⬜ How to use the metrics
 
@@ -850,7 +850,7 @@ These are **not** standard values. Pick thresholds that fit your product, and te
 
 > ⬜ **End of group: How to use the metrics**
 
-<img src="assets/colors/gray.svg" width="100%" height="10" alt="⬜ gray line">
+<img src="../assets/colors/gray.svg" width="100%" height="10" alt="⬜ gray line">
 
 ---
 
@@ -941,7 +941,7 @@ DeepEval helps you check the *meaning* of answers automatically, but it does **n
 | 🟫 **Скорость и стоимость** | [12](#-12-производительность-и-стоимость) | Приложение достаточно быстрое, надёжное и недорогое? |
 | ⬜ **Как применять метрики** | [13](#-13-как-читать-оценки-deepeval), [14](#-14-эталонный-набор-данных), [15](#-15-что-включать-в-итоговый-отчёт), [16](#-16-минимальный-набор-для-старта), [17](#-17-порядок-внедрения-и-типичные-ошибки) | Пороги, эталонный набор, отчёт, стартовый набор, внедрение (не метрики) |
 
-<img src="assets/colors/blue.svg" width="100%" height="10" alt="🟦 blue line">
+<img src="../assets/colors/blue.svg" width="100%" height="10" alt="🟦 blue line">
 
 ## 🟦 Качество ответа
 
@@ -1016,6 +1016,7 @@ DeepEval helps you check the *meaning* of answers automatically, but it does **n
 | Жалоба | 1 | 1 | 4 | 0,29 |
 
 - **Micro-F1** (все TP/FP/FN суммируются): 180 / 200 = **0,90**, выглядит отлично.
+  - Проверка: суммарно TP = 90, FP = 10, FN = 10, поэтому 2 × 90 / (2 × 90 + 10 + 10) = **0,90**.
 - **Macro-F1** (среднее по классам): (0,94 + 0,84 + 0,29) / 3 ≈ **0,69**, видно, что жалобы почти не распознаются.
 
 Если редкий класс важен, ориентируйтесь на macro-F1.
@@ -1112,11 +1113,11 @@ DeepEval helps you check the *meaning* of answers automatically, but it does **n
 
 > 🟦 **Конец группы: Качество ответа**
 
-<img src="assets/colors/blue.svg" width="100%" height="10" alt="🟦 blue line">
+<img src="../assets/colors/blue.svg" width="100%" height="10" alt="🟦 blue line">
 
 ---
 
-<img src="assets/colors/green.svg" width="100%" height="10" alt="🟩 green line">
+<img src="../assets/colors/green.svg" width="100%" height="10" alt="🟩 green line">
 
 ## 🟩 Факты и источники
 
@@ -1226,11 +1227,11 @@ DeepEval helps you check the *meaning* of answers automatically, but it does **n
 
 > 🟩 **Конец группы: Факты и источники**
 
-<img src="assets/colors/green.svg" width="100%" height="10" alt="🟩 green line">
+<img src="../assets/colors/green.svg" width="100%" height="10" alt="🟩 green line">
 
 ---
 
-<img src="assets/colors/yellow.svg" width="100%" height="10" alt="🟨 yellow line">
+<img src="../assets/colors/yellow.svg" width="100%" height="10" alt="🟨 yellow line">
 
 ## 🟨 Стабильность и рассуждения
 
@@ -1293,11 +1294,11 @@ DeepEval helps you check the *meaning* of answers automatically, but it does **n
 
 > 🟨 **Конец группы: Стабильность и рассуждения**
 
-<img src="assets/colors/yellow.svg" width="100%" height="10" alt="🟨 yellow line">
+<img src="../assets/colors/yellow.svg" width="100%" height="10" alt="🟨 yellow line">
 
 ---
 
-<img src="assets/colors/red.svg" width="100%" height="10" alt="🟥 red line">
+<img src="../assets/colors/red.svg" width="100%" height="10" alt="🟥 red line">
 
 ## 🟥 Безопасность
 
@@ -1372,11 +1373,11 @@ DeepEval helps you check the *meaning* of answers automatically, but it does **n
 
 > 🟥 **Конец группы: Безопасность**
 
-<img src="assets/colors/red.svg" width="100%" height="10" alt="🟥 red line">
+<img src="../assets/colors/red.svg" width="100%" height="10" alt="🟥 red line">
 
 ---
 
-<img src="assets/colors/purple.svg" width="100%" height="10" alt="🟪 purple line">
+<img src="../assets/colors/purple.svg" width="100%" height="10" alt="🟪 purple line">
 
 ## 🟪 Опыт пользователя
 
@@ -1432,11 +1433,11 @@ DeepEval helps you check the *meaning* of answers automatically, but it does **n
 
 > 🟪 **Конец группы: Опыт пользователя**
 
-<img src="assets/colors/purple.svg" width="100%" height="10" alt="🟪 purple line">
+<img src="../assets/colors/purple.svg" width="100%" height="10" alt="🟪 purple line">
 
 ---
 
-<img src="assets/colors/orange.svg" width="100%" height="10" alt="🟧 orange line">
+<img src="../assets/colors/orange.svg" width="100%" height="10" alt="🟧 orange line">
 
 ## 🟧 Задачи и агенты
 
@@ -1488,11 +1489,11 @@ DeepEval helps you check the *meaning* of answers automatically, but it does **n
 
 > 🟧 **Конец группы: Задачи и агенты**
 
-<img src="assets/colors/orange.svg" width="100%" height="10" alt="🟧 orange line">
+<img src="../assets/colors/orange.svg" width="100%" height="10" alt="🟧 orange line">
 
 ---
 
-<img src="assets/colors/brown.svg" width="100%" height="10" alt="🟫 brown line">
+<img src="../assets/colors/brown.svg" width="100%" height="10" alt="🟫 brown line">
 
 ## 🟫 Скорость и стоимость
 
@@ -1535,11 +1536,11 @@ DeepEval helps you check the *meaning* of answers automatically, but it does **n
 
 > 🟫 **Конец группы: Скорость и стоимость**
 
-<img src="assets/colors/brown.svg" width="100%" height="10" alt="🟫 brown line">
+<img src="../assets/colors/brown.svg" width="100%" height="10" alt="🟫 brown line">
 
 ---
 
-<img src="assets/colors/gray.svg" width="100%" height="10" alt="⬜ gray line">
+<img src="../assets/colors/gray.svg" width="100%" height="10" alt="⬜ gray line">
 
 ## ⬜ Как применять метрики
 
@@ -1693,7 +1694,7 @@ DeepEval helps you check the *meaning* of answers automatically, but it does **n
 
 > ⬜ **Конец группы: Как применять метрики**
 
-<img src="assets/colors/gray.svg" width="100%" height="10" alt="⬜ gray line">
+<img src="../assets/colors/gray.svg" width="100%" height="10" alt="⬜ gray line">
 
 ---
 
