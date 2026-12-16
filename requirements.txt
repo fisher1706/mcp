@@ -6,3 +6,5 @@
 
 # MCP Python SDK (FastMCP) + the `mcp` CLI (`mcp dev`, `mcp run`, `mcp install`)
 mcp[cli]>=1.25,<2
+
+pytest
